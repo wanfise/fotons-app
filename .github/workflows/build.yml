@@ -26,11 +26,10 @@ jobs:
           sed -i 's#android:label="[^"]*"#android:label="Fótons"#' android/app/src/main/AndroidManifest.xml
           rm -rf test
       - name: Ícone da Fótons
+        continue-on-error: true
         run: |
           curl -fsSL -o icon.png https://fotonsstudios.com.br/fotons-studios-platform/public/assets/img/pwa/icon-512.png
-          printf 'flutter_launcher_icons:\n  image_path: "icon.png"\n  android: true\n' > flutter_launcher_icons.yaml
-          flutter pub add --dev flutter_launcher_icons
-          dart run flutter_launcher_icons
+          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do n=${d%%:*}; s=${d##*:}; convert icon.png -resize ${s}x${s} android/app/src/main/res/mipmap-$n/ic_launcher.png; done
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
@@ -50,12 +49,11 @@ jobs:
       - run: flutter create --project-name fotons_app --org br.com.fotonsstudios --platforms=windows .
       - run: Remove-Item -Recurse -Force test -ErrorAction SilentlyContinue
       - name: Ícone da Fótons
+        continue-on-error: true
         shell: bash
         run: |
           curl -fsSL -o icon.png https://fotonsstudios.com.br/fotons-studios-platform/public/assets/img/pwa/icon-512.png
-          printf 'flutter_launcher_icons:\n  image_path: "icon.png"\n  windows:\n    generate: true\n    icon_size: 256\n' > flutter_launcher_icons.yaml
-          flutter pub add --dev flutter_launcher_icons
-          dart run flutter_launcher_icons
+          magick icon.png -define icon:auto-resize=256,128,64,48,32,16 windows/runner/resources/app_icon.ico || convert icon.png -define icon:auto-resize=256,128,64,48,32,16 windows/runner/resources/app_icon.ico
       - run: flutter pub get
       - run: flutter build windows --release
         env:
@@ -83,11 +81,10 @@ jobs:
             /usr/libexec/PlistBuddy -c "Add :com.apple.security.network.client bool true" "$f" || true
           done
       - name: Ícone da Fótons
+        continue-on-error: true
         run: |
           curl -fsSL -o icon.png https://fotonsstudios.com.br/fotons-studios-platform/public/assets/img/pwa/icon-512.png
-          printf 'flutter_launcher_icons:\n  image_path: "icon.png"\n  macos:\n    generate: true\n' > flutter_launcher_icons.yaml
-          flutter pub add --dev flutter_launcher_icons
-          dart run flutter_launcher_icons
+          for f in macos/Runner/Assets.xcassets/AppIcon.appiconset/*.png; do w=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}'); sips -z $w $w icon.png --out "$f" > /dev/null; done
       - run: flutter pub get
       - run: flutter build macos --release
       - run: ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/fotons_app.app fotons-mac.zip
@@ -111,11 +108,10 @@ jobs:
           rm -rf test
           /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryAddUsageDescription string Salvar fotos e videos da Fotons na galeria" ios/Runner/Info.plist || true
       - name: Ícone da Fótons
+        continue-on-error: true
         run: |
           curl -fsSL -o icon.png https://fotonsstudios.com.br/fotons-studios-platform/public/assets/img/pwa/icon-512.png
-          printf 'flutter_launcher_icons:\n  image_path: "icon.png"\n  ios: true\n  remove_alpha_ios: true\n' > flutter_launcher_icons.yaml
-          flutter pub add --dev flutter_launcher_icons
-          dart run flutter_launcher_icons
+          for f in ios/Runner/Assets.xcassets/AppIcon.appiconset/*.png; do w=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}'); sips -z $w $w icon.png --out "$f" > /dev/null; done
       - run: flutter pub get
       - run: flutter build ios --release --no-codesign
       - name: Empacotar .ipa sem assinatura
