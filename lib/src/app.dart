@@ -58,6 +58,31 @@ class _CascaState extends State<Casca> {
     super.dispose();
   }
 
+  // No celular o menu do app fica escondido: uma aba fina na borda esquerda abre a lista.
+  void _abrirMenu() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: FotonsCores.painel,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < _abas.length; i++)
+              ListTile(
+                leading: Icon(_abas[i].icone),
+                title: Text(_abas[i].titulo),
+                selected: i == _indice,
+                onTap: () {
+                  Navigator.pop(c);
+                  setState(() => _indice = i);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _atualizarSozinho() async {
     try {
       if (!Atualizador.instalaSozinho) return;
@@ -163,15 +188,39 @@ class _CascaState extends State<Casca> {
     }
 
     return Scaffold(
-      body: SafeArea(child: corpo),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _indice,
-        backgroundColor: FotonsCores.painel,
-        onDestinationSelected: (i) => setState(() => _indice = i),
-        destinations: [
-          for (final a in _abas)
-            NavigationDestination(icon: Icon(a.icone), label: a.titulo),
-        ],
+      body: SafeArea(
+        child: Stack(
+          children: [
+            Positioned.fill(child: corpo),
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              child: Center(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _abrirMenu,
+                  child: SizedBox(
+                    width: 26,
+                    height: 72,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        width: 14,
+                        height: 48,
+                        decoration: const BoxDecoration(
+                          color: Color(0x88FFCB28),
+                          borderRadius: BorderRadius.horizontal(right: Radius.circular(10)),
+                        ),
+                        child: const Icon(Icons.chevron_right, size: 14, color: Colors.black),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
