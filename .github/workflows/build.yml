@@ -43,7 +43,7 @@ jobs:
         run: |
           if [ -n "$CHAVE" ]; then mkdir -p ~/.android && echo "$CHAVE" | base64 -d > ~/.android/debug.keystore && echo "chave fixa em uso"; else echo "sem chave fixa: assinatura temporaria"; fi
       - run: flutter pub get
-      - run: flutter build apk --release --build-name=$VERSAO --build-number=$NUMERO
+      - run: flutter build apk --release --build-name=$VERSAO --build-number=$NUMERO --target-platform android-arm,android-arm64
       - run: cp build/app/outputs/flutter-apk/app-release.apk fotons-android.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -126,7 +126,6 @@ jobs:
         run: |
           curl -fsSL -o icon.png https://fotonsstudios.com.br/fotons-studios-platform/public/assets/img/pwa/icon-512.png
           for f in ios/Runner/Assets.xcassets/AppIcon.appiconset/*.png; do w=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}'); sips -z $w $w icon.png --out "$f" > /dev/null; done
-      - run: flutter pub get
       - run: flutter build ios --release --no-codesign --build-name=$VERSAO --build-number=$NUMERO
       - name: Empacotar .ipa sem assinatura
         run: |
