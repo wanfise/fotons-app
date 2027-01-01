@@ -39,7 +39,15 @@ class _PlataformaPageState extends State<PlataformaPage> {
   String get _urlInicial => _ehComputador ? '${AppConfig.base.value}/auth/login' : _url;
 
   bool _intro = true;
+  bool _minimo = false;
+  bool _carregou = false;
   Timer? _timerIntro;
+  Timer? _timerIniciar;
+  Timer? _timerLimite;
+
+  void _fecharIntro() {
+    if (_intro && _minimo && _carregou && mounted) setState(() => _intro = false);
+  }
 
 
   static final _midia = RegExp(r'\.(jpe?g|png|webp|gif|mp4|mov|m4v)(\?|$)', caseSensitive: false);
@@ -147,28 +155,35 @@ document.addEventListener('click', function (e) {
 ''';
 
   // ---- Windows: rolagem com o dedo (toque) ----
-  static const String _jsRolar = r'''function(x,y,dx,dy){var e=document.elementFromPoint(x,y);while(e&&e!==document.body&&e!==document.documentElement){var s=getComputedStyle(e);if(dy&&e.scrollHeight>e.clientHeight&&/(auto|scroll)/.test(s.overflowY)){var a=e.scrollTop;e.scrollTop+=dy;if(e.scrollTop!==a)return;}if(dx&&e.scrollWidth>e.clientWidth&&/(auto|scroll)/.test(s.overflowX)){var b=e.scrollLeft;e.scrollLeft+=dx;if(e.scrollLeft!==b)return;}e=e.parentElement;}window.scrollBy(dx,dy);}''';
+  // Rolagem suave dentro da propria pagina (60 quadros, animada na pagina).
+  // Rola so a area sob o ponteiro (menu lateral e conteudo nao se misturam).
+  static const String _scriptRolagem = r'''(function(){if(window.__fs)return;var tgt=null,ax=0,ay=0,raf=0,lock=0,nat=0;function cs(e){return getComputedStyle(e)}function cy(e){return /(auto|scroll)/.test(cs(e).overflowY)&&e.scrollHeight>e.clientHeight+1}function cx(e){return /(auto|scroll)/.test(cs(e).overflowX)&&e.scrollWidth>e.clientWidth+1}function pick(x,y,dx,dy){var e=document.elementFromPoint(x,y);while(e&&e!==document.body&&e!==document.documentElement){if(Math.abs(dy)>=Math.abs(dx)?cy(e):cx(e))return e;e=e.parentElement}return document.scrollingElement||document.documentElement}function q(v){var s=v*0.2;if(Math.abs(s)<1)s=v>0?Math.min(1,v):Math.max(-1,v);return s}function step(){var mx=q(ax),my=q(ay);ax-=mx;ay-=my;if(tgt){tgt.scrollTop+=my;tgt.scrollLeft+=mx}raf=(Math.abs(ax)>=0.5||Math.abs(ay)>=0.5)?requestAnimationFrame(step):0;if(!raf){ax=0;ay=0}}window.__fs=function(x,y,dx,dy,src){var n=performance.now();if(src==='f'&&n-nat<600)return;if(!raf||n>lock||!tgt)tgt=pick(x,y,dx,dy);lock=n+250;ax+=dx;ay+=dy;if(!raf)raf=requestAnimationFrame(step)};addEventListener('wheel',function(e){if(e.ctrlKey)return;e.preventDefault();nat=performance.now();var m=e.deltaMode===1?40:(e.deltaMode===2?innerHeight:1);window.__fs(e.clientX,e.clientY,e.deltaX*m,e.deltaY*m,'n')},{passive:false,capture:true})})();''';
   VelocityTracker? _vel;
   Timer? _inercia;
   double _pendX = 0, _pendY = 0;
   Offset _ponto = Offset.zero;
-  bool _emVoo = false;
+  Timer? _descarga;
 
-  Future<void> _rolar(Offset p, double dx, double dy) async {
+  // Junta os movimentos e manda uma vez por quadro para a pagina.
+  void _rolar(Offset p, double dx, double dy) {
     _pendX += dx;
     _pendY += dy;
     _ponto = p;
-    if (_emVoo) return;
-    _emVoo = true;
-    while (_pendX != 0 || _pendY != 0) {
+    _descarga ??= Timer(const Duration(milliseconds: 16), () {
+      _descarga = null;
       final ax = _pendX, ay = _pendY;
       _pendX = 0;
       _pendY = 0;
-      try {
-        await _janela.executeScript('($_jsRolar)(${_ponto.dx.round()},${_ponto.dy.round()},$ax,$ay);');
-      } catch (_) {}
-    }
-    _emVoo = false;
+      if (ax == 0 && ay == 0) return;
+      _janela
+          .executeScript("window.__fs&&window.__fs(${_ponto.dx.round()},${_ponto.dy.round()},$ax,$ay,'f')")
+          .catchError((_) {});
+    });
+  }
+
+  // Touchpad (dois dedos) do notebook.
+  void _pan(PointerPanZoomUpdateEvent e) {
+    _rolar(e.localPosition, -e.panDelta.dx, -e.panDelta.dy);
   }
 
   // Roda do mouse (e touchpad): rola a pagina pelo proprio app.
@@ -212,13 +227,22 @@ document.addEventListener('click', function (e) {
   void initState() {
     super.initState();
     if (_ehComputador) {
-      _timerIntro = Timer(const Duration(milliseconds: 3600), () {
-        if (mounted) setState(() => _intro = false);
+      // A abertura roda leve primeiro; so depois o navegador interno inicia
+      // (assim a animacao nao trava). Fecha quando a tela de login carregar.
+      _timerIniciar = Timer(const Duration(milliseconds: 1800), _iniciar);
+      _timerIntro = Timer(const Duration(milliseconds: 2800), () {
+        _minimo = true;
+        _fecharIntro();
+      });
+      _timerLimite = Timer(const Duration(seconds: 10), () {
+        _minimo = true;
+        _carregou = true;
+        _fecharIntro();
       });
     } else {
       _intro = false;
+      _iniciar();
     }
-    _iniciar();
   }
 
   Future<void> _iniciar() async {
@@ -230,6 +254,13 @@ document.addEventListener('click', function (e) {
           if (m is String) _salvarArquivo(m);
         });
         await _janela.addScriptToExecuteOnDocumentCreated(_scriptWindows);
+        await _janela.addScriptToExecuteOnDocumentCreated(_scriptRolagem);
+        _janela.loadingState.listen((s) {
+          if (s == win.LoadingState.navigationCompleted) {
+            _carregou = true;
+            _fecharIntro();
+          }
+        });
         await _janela.loadUrl(_urlInicial);
       } else {
         _movel = WebViewController()
@@ -238,6 +269,10 @@ document.addEventListener('click', function (e) {
           ..addJavaScriptChannel('FotonsGaleria',
               onMessageReceived: (m) => _salvarArquivo(m.message))
           ..setNavigationDelegate(NavigationDelegate(
+            onPageFinished: (_) {
+              _carregou = true;
+              _fecharIntro();
+            },
             onNavigationRequest: (req) {
               if (_ehArquivoDeMidia(req.url)) {
                 _baixarPelaPagina(req.url);
@@ -258,6 +293,9 @@ document.addEventListener('click', function (e) {
   void dispose() {
     _inercia?.cancel();
     _timerIntro?.cancel();
+    _timerIniciar?.cancel();
+    _timerLimite?.cancel();
+    _descarga?.cancel();
     if (_ehWindows) _janela.dispose();
     super.dispose();
   }
@@ -267,18 +305,21 @@ document.addEventListener('click', function (e) {
     if (_erro != null) {
       return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_erro!)));
     }
-    if (!_pronto) {
+    if (!_pronto && !_ehComputador) {
       return const Center(child: CircularProgressIndicator());
     }
-    final corpo = _ehWindows
-        ? Listener(
-            onPointerDown: _toqueDown,
-            onPointerMove: _toqueMove,
-            onPointerUp: _toqueUp,
-            onPointerSignal: _roda,
-            child: win.Webview(_janela),
-          )
-        : WebViewWidget(controller: _movel!);
+    final Widget corpo = !_pronto
+        ? const SizedBox.shrink()
+        : _ehWindows
+            ? Listener(
+                onPointerDown: _toqueDown,
+                onPointerMove: _toqueMove,
+                onPointerUp: _toqueUp,
+                onPointerSignal: _roda,
+                onPointerPanZoomUpdate: _pan,
+                child: win.Webview(_janela),
+              )
+            : WebViewWidget(controller: _movel!);
     if (!_ehComputador) return corpo;
     return Stack(
       children: [
@@ -290,7 +331,7 @@ document.addEventListener('click', function (e) {
               opacity: _intro ? 1 : 0,
               duration: const Duration(milliseconds: 700),
               curve: Curves.easeOut,
-              child: const _AberturaFotons(),
+              child: const RepaintBoundary(child: _AberturaFotons()),
             ),
           ),
         ),
@@ -320,7 +361,7 @@ class _AberturaFotons extends StatelessWidget {
       alignment: Alignment.center,
       child: TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 2600),
+        duration: const Duration(milliseconds: 1700),
         curve: Curves.easeOutCubic,
         builder: (context, t, _) {
           final texto = (t * 2).clamp(0.0, 1.0);
@@ -344,12 +385,16 @@ class _AberturaFotons extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              Container(
-                width: 320 * t,
-                height: 4,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(4),
-                  gradient: const LinearGradient(colors: _espectro),
+              Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.diagonal3Values(t, 1, 1),
+                child: Container(
+                  width: 320,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(4),
+                    gradient: const LinearGradient(colors: _espectro),
+                  ),
                 ),
               ),
               const SizedBox(height: 16),
