@@ -25,6 +25,12 @@ jobs:
           sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
           sed -i 's#android:label="[^"]*"#android:label="Fótons"#' android/app/src/main/AndroidManifest.xml
           rm -rf test
+      - name: Ícone da Fótons
+        run: |
+          curl -fsSL -o icon.png https://fotonsstudios.com.br/fotons-studios-platform/public/assets/img/pwa/icon-512.png
+          printf 'flutter_launcher_icons:\n  image_path: "icon.png"\n  android: true\n' > flutter_launcher_icons.yaml
+          flutter pub add --dev flutter_launcher_icons
+          dart run flutter_launcher_icons
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
@@ -43,6 +49,13 @@ jobs:
           cache: true
       - run: flutter create --project-name fotons_app --org br.com.fotonsstudios --platforms=windows .
       - run: Remove-Item -Recurse -Force test -ErrorAction SilentlyContinue
+      - name: Ícone da Fótons
+        shell: bash
+        run: |
+          curl -fsSL -o icon.png https://fotonsstudios.com.br/fotons-studios-platform/public/assets/img/pwa/icon-512.png
+          printf 'flutter_launcher_icons:\n  image_path: "icon.png"\n  windows:\n    generate: true\n    icon_size: 256\n' > flutter_launcher_icons.yaml
+          flutter pub add --dev flutter_launcher_icons
+          dart run flutter_launcher_icons
       - run: flutter pub get
       - run: flutter build windows --release
         env:
@@ -69,6 +82,12 @@ jobs:
           for f in macos/Runner/DebugProfile.entitlements macos/Runner/Release.entitlements; do
             /usr/libexec/PlistBuddy -c "Add :com.apple.security.network.client bool true" "$f" || true
           done
+      - name: Ícone da Fótons
+        run: |
+          curl -fsSL -o icon.png https://fotonsstudios.com.br/fotons-studios-platform/public/assets/img/pwa/icon-512.png
+          printf 'flutter_launcher_icons:\n  image_path: "icon.png"\n  macos:\n    generate: true\n' > flutter_launcher_icons.yaml
+          flutter pub add --dev flutter_launcher_icons
+          dart run flutter_launcher_icons
       - run: flutter pub get
       - run: flutter build macos --release
       - run: ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/fotons_app.app fotons-mac.zip
@@ -91,6 +110,12 @@ jobs:
         run: |
           rm -rf test
           /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryAddUsageDescription string Salvar fotos e videos da Fotons na galeria" ios/Runner/Info.plist || true
+      - name: Ícone da Fótons
+        run: |
+          curl -fsSL -o icon.png https://fotonsstudios.com.br/fotons-studios-platform/public/assets/img/pwa/icon-512.png
+          printf 'flutter_launcher_icons:\n  image_path: "icon.png"\n  ios: true\n  remove_alpha_ios: true\n' > flutter_launcher_icons.yaml
+          flutter pub add --dev flutter_launcher_icons
+          dart run flutter_launcher_icons
       - run: flutter pub get
       - run: flutter build ios --release --no-codesign
       - name: Empacotar .ipa sem assinatura
