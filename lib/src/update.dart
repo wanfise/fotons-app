@@ -85,6 +85,15 @@ class Atualizador {
     InfoVersao v,
     void Function(double) progresso,
   ) async {
+    final arquivo = await baixar(v, progresso);
+    await instalar(arquivo);
+  }
+
+  /// So baixa (usado na atualizacao automatica). Devolve o arquivo baixado.
+  static Future<File> baixar(
+    InfoVersao v,
+    void Function(double) progresso,
+  ) async {
     final link = v.link;
     if (link == null) throw Exception('Esta versao nao tem arquivo para este aparelho.');
     final pasta = await getTemporaryDirectory();
@@ -110,7 +119,12 @@ class Atualizador {
     } finally {
       cliente.close();
     }
+    return destino;
+  }
 
+  /// Instala o arquivo ja baixado. No computador o app fecha e abre de novo.
+  static Future<void> instalar(File destino) async {
+    final pasta = await getTemporaryDirectory();
     if (Platform.isAndroid) {
       // Abre o instalador do Android. Na primeira vez ele pede para permitir
       // instalar apps da Fotons.
