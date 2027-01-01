@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'pages/aparelho_page.dart';
@@ -5,7 +7,9 @@ import 'pages/animacao_page.dart';
 import 'pages/config_page.dart';
 import 'pages/diagnostico_page.dart';
 import 'pages/plataforma_page.dart';
+import 'config.dart';
 import 'theme.dart';
+import 'update.dart';
 
 class FotonsApp extends StatelessWidget {
   const FotonsApp({super.key});
@@ -38,6 +42,42 @@ class Casca extends StatefulWidget {
 
 class _CascaState extends State<Casca> {
   int _indice = 0;
+  Timer? _timerAtualizar;
+
+  @override
+  void initState() {
+    super.initState();
+    // Atualizacao automatica: confere pouco depois de abrir, baixa em segundo
+    // plano e so pede para instalar quando o arquivo ja estiver pronto.
+    _timerAtualizar = Timer(const Duration(seconds: 12), _atualizarSozinho);
+  }
+
+  @override
+  void dispose() {
+    _timerAtualizar?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _atualizarSozinho() async {
+    try {
+      if (!Atualizador.instalaSozinho) return;
+      if (!await AppConfig.atualizacaoAuto()) return;
+      final i = await Atualizador.verificar();
+      if (!i.temNova) return;
+      final arquivo = await Atualizador.baixar(i, (_) {});
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(minutes: 30),
+          content: Text('Atualização ${i.nova} pronta para instalar.'),
+          action: SnackBarAction(
+            label: 'Instalar agora',
+            onPressed: () => Atualizador.instalar(arquivo),
+          ),
+        ),
+      );
+    } catch (_) {}
+  }
 
   static const _abas = <_Aba>[
     _Aba('Plataforma', Icons.dashboard_outlined),
@@ -90,24 +130,26 @@ class _CascaState extends State<Casca> {
             children: [
               NavigationRail(
                 selectedIndex: _indice,
-                extended: largura >= 1100,
+                extended: false,
+                minWidth: 52,
+                labelType: NavigationRailLabelType.none,
                 backgroundColor: FotonsCores.painel,
                 onDestinationSelected: (i) => setState(() => _indice = i),
                 leading: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
+                  padding: EdgeInsets.symmetric(vertical: 12),
                   child: Text(
-                    'FÓTONS',
+                    'F',
                     style: TextStyle(
                       fontWeight: FontWeight.w900,
-                      letterSpacing: 2,
-                      fontSize: 16,
+                      fontSize: 20,
+                      color: Color(0xFFFFCB28),
                     ),
                   ),
                 ),
                 destinations: [
                   for (final a in _abas)
                     NavigationRailDestination(
-                      icon: Icon(a.icone),
+                      icon: Tooltip(message: a.titulo, child: Icon(a.icone)),
                       label: Text(a.titulo),
                     ),
                 ],
