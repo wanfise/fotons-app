@@ -54,6 +54,23 @@ class AppConfig {
     }
   }
 
+  /// Atualizacao automatica (padrao: ligada). Baixa sozinha e pede para instalar.
+  static Future<bool> atualizacaoAuto() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      return p.getBool('atualizacao_auto') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static Future<void> definirAtualizacaoAuto(bool v) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setBool('atualizacao_auto', v);
+    } catch (_) {}
+  }
+
   static Future<String?> pastaSalva() async {
     try {
       final p = await SharedPreferences.getInstance();
