@@ -66,11 +66,20 @@ class _CascaState extends State<Casca> {
   Widget build(BuildContext context) {
     final largura = MediaQuery.of(context).size.width;
     final largo = largura >= 800;
-    final corpo = IndexedStack(
-      index: _indice,
+    // Leve: so a aba Plataforma fica sempre viva (para nao perder o login e a
+    // rolagem). As outras so sao criadas quando abertas e liberadas ao sair.
+    final corpo = Stack(
       children: [
         for (var i = 0; i < _abas.length; i++)
-          TickerMode(enabled: i == _indice, child: _pagina(i)),
+          Offstage(
+            offstage: i != _indice,
+            child: TickerMode(
+              enabled: i == _indice,
+              child: (i == 0 || i == _indice)
+                  ? _pagina(i)
+                  : const SizedBox.shrink(),
+            ),
+          ),
       ],
     );
 
