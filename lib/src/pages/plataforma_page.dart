@@ -1,10 +1,13 @@
 import 'dart:convert';
-import 'dart:io' show File, Platform;
+import 'dart:io' show Directory, File, Platform;
 
 import 'package:flutter/foundation.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:gal/gal.dart';
+import 'package:path/path.dart' as caminho;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_windows/webview_windows.dart' as win;
 
@@ -53,35 +56,88 @@ class _PlataformaPageState extends State<PlataformaPage> {
     await _movel?.runJavaScript(js);
   }
 
-  Future<void> _salvarNaGaleria(String msg) async {
-    String texto;
+  bool get _ehCelular => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
+  Future<String?> _pastaDownloads({bool trocar = false}) async {
+    final prefs = await SharedPreferences.getInstance();
+    var pasta = prefs.getString('pasta_downloads');
+    if (trocar || pasta == null || !Directory(pasta).existsSync()) {
+      pasta = await getDirectoryPath(confirmButtonText: 'Usar esta pasta');
+      if (pasta != null) await prefs.setString('pasta_downloads', pasta);
+    }
+    return pasta;
+  }
+
+  void _aviso(String texto) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texto)));
+    }
+  }
+
+  /// Celular: grava na galeria. Computador: grava na pasta escolhida.
+  Future<void> _salvarArquivo(String msg) async {
     try {
       final i = msg.indexOf('|');
       final url = msg.substring(0, i);
       if (url == 'erro') throw Exception(msg.substring(i + 1));
       final dados = msg.substring(i + 1);
       final bytes = base64Decode(dados.substring(dados.indexOf(',') + 1));
-      final eVideo = RegExp(r'\.(mp4|mov|m4v)(\?|$)', caseSensitive: false).hasMatch(url);
-      if (!await Gal.hasAccess(toAlbum: true)) {
-        await Gal.requestAccess(toAlbum: true);
-      }
-      if (eVideo) {
-        final dir = await getTemporaryDirectory();
-        final f = File('${dir.path}/fotons_${DateTime.now().millisecondsSinceEpoch}.mp4');
-        await f.writeAsBytes(bytes);
-        await Gal.putVideo(f.path, album: 'Fotons');
-        await f.delete();
+      final semQuery = Uri.parse(url).path;
+      final eVideo = RegExp(r'\.(mp4|mov|m4v)$', caseSensitive: false).hasMatch(semQuery);
+      if (_ehCelular) {
+        if (!await Gal.hasAccess(toAlbum: true)) {
+          await Gal.requestAccess(toAlbum: true);
+        }
+        if (eVideo) {
+          final dir = await getTemporaryDirectory();
+          final f = File('${dir.path}/fotons_${DateTime.now().millisecondsSinceEpoch}.mp4');
+          await f.writeAsBytes(bytes);
+          await Gal.putVideo(f.path, album: 'Fotons');
+          await f.delete();
+        } else {
+          await Gal.putImageBytes(bytes, album: 'Fotons');
+        }
+        _aviso('Salvo na galeria');
       } else {
-        await Gal.putImageBytes(bytes, album: 'Fotons');
+        final pasta = await _pastaDownloads();
+        if (pasta == null) {
+          _aviso('Escolha uma pasta para salvar');
+          return;
+        }
+        var nome = caminho.basename(semQuery);
+        if (nome.isEmpty || !nome.contains('.')) {
+          nome = 'fotons_${DateTime.now().millisecondsSinceEpoch}';
+        }
+        final destino = File(caminho.join(pasta, nome));
+        await destino.writeAsBytes(bytes);
+        _aviso('Salvo em ${destino.path}');
       }
-      texto = 'Salvo na galeria';
     } catch (e) {
-      texto = 'Nao foi possivel salvar na galeria';
-    }
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texto)));
+      _aviso('Nao foi possivel salvar o arquivo');
     }
   }
+
+
+  // Windows: intercepta cliques em links de download de foto e video e devolve o arquivo ao app.
+  static const String _scriptWindows = r'''
+document.addEventListener('click', function (e) {
+  var a = e.target.closest ? e.target.closest('a') : null;
+  if (!a || !a.href) return;
+  var u = a.href.toLowerCase();
+  if (!/\.(jpe?g|png|webp|gif|mp4|mov|m4v)(\?|$)/.test(u)) return;
+  if (u.indexOf('download') < 0 && u.indexOf('baixar') < 0 && !a.hasAttribute('download')) return;
+  e.preventDefault();
+  e.stopPropagation();
+  fetch(a.href, {credentials: 'include'})
+    .then(function (r) { return r.blob(); })
+    .then(function (b) {
+      var f = new FileReader();
+      f.onloadend = function () { window.chrome.webview.postMessage(a.href + '|' + f.result); };
+      f.readAsDataURL(b);
+    })
+    .catch(function (err) { window.chrome.webview.postMessage('erro|' + err); });
+}, true);
+''';
 
   @override
   void initState() {
@@ -94,13 +150,17 @@ class _PlataformaPageState extends State<PlataformaPage> {
       if (_ehWindows) {
         await _janela.initialize();
         await _janela.setBackgroundColor(FotonsCores.fundo);
+        _janela.webMessage.listen((m) {
+          if (m is String) _salvarArquivo(m);
+        });
+        await _janela.addScriptToExecuteOnDocumentCreated(_scriptWindows);
         await _janela.loadUrl(_url);
       } else {
         _movel = WebViewController()
           ..setJavaScriptMode(JavaScriptMode.unrestricted)
           ..setBackgroundColor(FotonsCores.fundo)
           ..addJavaScriptChannel('FotonsGaleria',
-              onMessageReceived: (m) => _salvarNaGaleria(m.message))
+              onMessageReceived: (m) => _salvarArquivo(m.message))
           ..setNavigationDelegate(NavigationDelegate(
             onNavigationRequest: (req) {
               if (_ehArquivoDeMidia(req.url)) {
@@ -135,6 +195,26 @@ class _PlataformaPageState extends State<PlataformaPage> {
     final corpo = _ehWindows ? win.Webview(_janela) : WebViewWidget(controller: _movel!);
     return Column(
       children: [
+        if (!_ehCelular)
+          Container(
+            color: FotonsCores.painel,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Row(
+              children: [
+                const Text('Downloads salvos na pasta escolhida',
+                    style: TextStyle(fontSize: 12)),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: () async {
+                    final p = await _pastaDownloads(trocar: true);
+                    if (p != null) _aviso('Pasta: $p');
+                  },
+                  icon: const Icon(Icons.folder_open, size: 18),
+                  label: const Text('Escolher pasta'),
+                ),
+              ],
+            ),
+          ),
         Expanded(child: corpo),
       ],
     );
