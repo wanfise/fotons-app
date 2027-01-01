@@ -25,6 +25,7 @@ class _ConfigPageState extends State<ConfigPage> {
   double? _progresso;
   String _msg = '';
   String? _pasta;
+  bool _auto = true;
 
   bool get _computador =>
       !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
@@ -37,6 +38,9 @@ class _ConfigPageState extends State<ConfigPage> {
         if (mounted) setState(() => _pasta = p);
       });
     }
+    AppConfig.atualizacaoAuto().then((v) {
+      if (mounted) setState(() => _auto = v);
+    });
     PackageInfo.fromPlatform().then((p) {
       if (mounted) setState(() => _versao = 'Versão ${p.version} (build ${p.buildNumber})');
     }).catchError((_) {});
@@ -200,6 +204,22 @@ class _ConfigPageState extends State<ConfigPage> {
                 _versao,
                 style: const TextStyle(color: FotonsCores.textoMudo, fontSize: 12),
               ),
+              if (Atualizador.instalaSozinho)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Atualizar automaticamente'),
+                  subtitle: Text(
+                    _auto
+                        ? 'O app confere e baixa a nova versão sozinho, aos poucos. Você só confirma a instalação.'
+                        : 'Desligado: só atualiza quando você clicar em verificar e atualizar.',
+                    style: const TextStyle(color: FotonsCores.textoMudo, fontSize: 12),
+                  ),
+                  value: _auto,
+                  onChanged: (v) {
+                    setState(() => _auto = v);
+                    AppConfig.definirAtualizacaoAuto(v);
+                  },
+                ),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 10,
