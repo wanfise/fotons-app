@@ -1,13 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Directory, File, Platform;
+import 'dart:io' show File, Platform;
 
 import 'package:flutter/foundation.dart';
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:gal/gal.dart';
 import 'package:path/path.dart' as caminho;
 import 'package:path_provider/path_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_windows/webview_windows.dart' as win;
 
@@ -58,19 +57,9 @@ class _PlataformaPageState extends State<PlataformaPage> {
 
   bool get _ehCelular => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
-  Future<String?> _pastaDownloads({bool trocar = false}) async {
-    final prefs = await SharedPreferences.getInstance();
-    var pasta = prefs.getString('pasta_downloads');
-    if (trocar || pasta == null || !Directory(pasta).existsSync()) {
-      pasta = await getDirectoryPath(confirmButtonText: 'Usar esta pasta');
-      if (pasta != null) await prefs.setString('pasta_downloads', pasta);
-    }
-    return pasta;
-  }
-
-  void _aviso(String texto) {
+  void _aviso(String texto, {SnackBarAction? acao}) {
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texto)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texto), action: acao));
     }
   }
 
@@ -99,7 +88,7 @@ class _PlataformaPageState extends State<PlataformaPage> {
         }
         _aviso('Salvo na galeria');
       } else {
-        final pasta = await _pastaDownloads();
+        final pasta = await AppConfig.pastaDownloads();
         if (pasta == null) {
           _aviso('Escolha uma pasta para salvar');
           return;
@@ -110,7 +99,16 @@ class _PlataformaPageState extends State<PlataformaPage> {
         }
         final destino = File(caminho.join(pasta, nome));
         await destino.writeAsBytes(bytes);
-        _aviso('Salvo em ${destino.path}');
+        _aviso(
+          'Salvo em ${destino.path}',
+          acao: SnackBarAction(
+            label: 'Trocar pasta',
+            onPressed: () async {
+              final n = await AppConfig.pastaDownloads(trocar: true);
+              if (n != null) _aviso('Pasta: $n');
+            },
+          ),
+        );
       }
     } catch (e) {
       _aviso('Nao foi possivel salvar o arquivo');
@@ -138,6 +136,61 @@ document.addEventListener('click', function (e) {
     .catch(function (err) { window.chrome.webview.postMessage('erro|' + err); });
 }, true);
 ''';
+
+  // ---- Windows: rolagem com o dedo (toque) ----
+  static const String _jsRolar = r'''function(x,y,dx,dy){var e=document.elementFromPoint(x,y);while(e&&e!==document.body&&e!==document.documentElement){var s=getComputedStyle(e);if(dy&&e.scrollHeight>e.clientHeight&&/(auto|scroll)/.test(s.overflowY)){var a=e.scrollTop;e.scrollTop+=dy;if(e.scrollTop!==a)return;}if(dx&&e.scrollWidth>e.clientWidth&&/(auto|scroll)/.test(s.overflowX)){var b=e.scrollLeft;e.scrollLeft+=dx;if(e.scrollLeft!==b)return;}e=e.parentElement;}window.scrollBy(dx,dy);}''';
+  VelocityTracker? _vel;
+  Timer? _inercia;
+  double _pendX = 0, _pendY = 0;
+  Offset _ponto = Offset.zero;
+  bool _emVoo = false;
+
+  Future<void> _rolar(Offset p, double dx, double dy) async {
+    _pendX += dx;
+    _pendY += dy;
+    _ponto = p;
+    if (_emVoo) return;
+    _emVoo = true;
+    while (_pendX != 0 || _pendY != 0) {
+      final ax = _pendX, ay = _pendY;
+      _pendX = 0;
+      _pendY = 0;
+      try {
+        await _janela.executeScript('($_jsRolar)(${_ponto.dx.round()},${_ponto.dy.round()},$ax,$ay);');
+      } catch (_) {}
+    }
+    _emVoo = false;
+  }
+
+  void _toqueDown(PointerDownEvent e) {
+    if (e.kind != PointerDeviceKind.touch) return;
+    _inercia?.cancel();
+    _vel = VelocityTracker.withKind(e.kind)..addPosition(e.timeStamp, e.position);
+  }
+
+  void _toqueMove(PointerMoveEvent e) {
+    if (e.kind != PointerDeviceKind.touch) return;
+    _vel?.addPosition(e.timeStamp, e.position);
+    _rolar(e.localPosition, -e.delta.dx, -e.delta.dy);
+  }
+
+  void _toqueUp(PointerUpEvent e) {
+    if (e.kind != PointerDeviceKind.touch) return;
+    final v = _vel?.getVelocity().pixelsPerSecond;
+    _vel = null;
+    if (v == null || v.distance < 300) return;
+    var vx = v.dx, vy = v.dy;
+    final p = e.localPosition;
+    _inercia = Timer.periodic(const Duration(milliseconds: 16), (t) {
+      vx *= 0.94;
+      vy *= 0.94;
+      if (vx.abs() < 20 && vy.abs() < 20) {
+        t.cancel();
+        return;
+      }
+      _rolar(p, -vx * 0.016, -vy * 0.016);
+    });
+  }
 
   @override
   void initState() {
@@ -180,6 +233,7 @@ document.addEventListener('click', function (e) {
 
   @override
   void dispose() {
+    _inercia?.cancel();
     if (_ehWindows) _janela.dispose();
     super.dispose();
   }
@@ -192,31 +246,14 @@ document.addEventListener('click', function (e) {
     if (!_pronto) {
       return const Center(child: CircularProgressIndicator());
     }
-    final corpo = _ehWindows ? win.Webview(_janela) : WebViewWidget(controller: _movel!);
-    return Column(
-      children: [
-        if (!_ehCelular)
-          Container(
-            color: FotonsCores.painel,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: Row(
-              children: [
-                const Text('Downloads salvos na pasta escolhida',
-                    style: TextStyle(fontSize: 12)),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: () async {
-                    final p = await _pastaDownloads(trocar: true);
-                    if (p != null) _aviso('Pasta: $p');
-                  },
-                  icon: const Icon(Icons.folder_open, size: 18),
-                  label: const Text('Escolher pasta'),
-                ),
-              ],
-            ),
-          ),
-        Expanded(child: corpo),
-      ],
-    );
+    final corpo = _ehWindows
+        ? Listener(
+            onPointerDown: _toqueDown,
+            onPointerMove: _toqueMove,
+            onPointerUp: _toqueUp,
+            child: win.Webview(_janela),
+          )
+        : WebViewWidget(controller: _movel!);
+    return corpo;
   }
 }
