@@ -66,6 +66,7 @@ jobs:
         shell: bash
         run: |
           curl -fsSL -o icon.png https://fotonsstudios.com.br/fotons-studios-platform/public/assets/img/pwa/icon-512.png
+          (magick icon.png -resize 512x512 -background black -alpha remove -alpha off \( -size 512x512 xc:black -fill white -draw "circle 256,256 256,1" \) -compose CopyOpacity -composite PNG32:redondo.png || convert icon.png -resize 512x512 -background black -alpha remove -alpha off \( -size 512x512 xc:black -fill white -draw "circle 256,256 256,1" \) -compose CopyOpacity -composite PNG32:redondo.png) && mv redondo.png icon.png
           magick icon.png -define icon:auto-resize=256,128,64,48,32,16 windows/runner/resources/app_icon.ico || convert icon.png -define icon:auto-resize=256,128,64,48,32,16 windows/runner/resources/app_icon.ico
       - run: flutter pub get
       - run: flutter build windows --release --build-name=${{ env.VERSAO }} --build-number=${{ env.NUMERO }}
@@ -98,6 +99,7 @@ jobs:
         continue-on-error: true
         run: |
           curl -fsSL -o icon.png https://fotonsstudios.com.br/fotons-studios-platform/public/assets/img/pwa/icon-512.png
+          (magick icon.png -resize 512x512 -background black -alpha remove -alpha off \( -size 512x512 xc:black -fill white -draw "circle 256,256 256,1" \) -compose CopyOpacity -composite PNG32:redondo.png || convert icon.png -resize 512x512 -background black -alpha remove -alpha off \( -size 512x512 xc:black -fill white -draw "circle 256,256 256,1" \) -compose CopyOpacity -composite PNG32:redondo.png) && mv redondo.png icon.png
           for f in macos/Runner/Assets.xcassets/AppIcon.appiconset/*.png; do w=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}'); sips -z $w $w icon.png --out "$f" > /dev/null; done
       - run: flutter pub get
       - run: flutter build macos --release --build-name=$VERSAO --build-number=$NUMERO
