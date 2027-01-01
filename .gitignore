@@ -1,0 +1,10 @@
+/android/
+/ios/
+/macos/
+/windows/
+/linux/
+/web/
+/build/
+.dart_tool/
+pubspec.lock
+.DS_Store
