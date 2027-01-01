@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../config.dart';
 import '../theme.dart';
+import '../update.dart';
 
 class ConfigPage extends StatefulWidget {
   const ConfigPage({super.key});
@@ -13,6 +15,69 @@ class ConfigPage extends StatefulWidget {
 class _ConfigPageState extends State<ConfigPage> {
   late final TextEditingController _ctl =
       TextEditingController(text: AppConfig.base.value);
+
+  String _versao = '...';
+  InfoVersao? _info;
+  bool _ocupado = false;
+  double? _progresso;
+  String _msg = '';
+
+  @override
+  void initState() {
+    super.initState();
+    PackageInfo.fromPlatform().then((p) {
+      if (mounted) setState(() => _versao = 'Versão ${p.version} (build ${p.buildNumber})');
+    }).catchError((_) {});
+  }
+
+  Future<void> _verificar() async {
+    setState(() {
+      _ocupado = true;
+      _msg = 'Verificando...';
+      _info = null;
+    });
+    try {
+      final i = await Atualizador.verificar();
+      if (!mounted) return;
+      setState(() {
+        _info = i;
+        _msg = i.temNova
+            ? 'Tem atualização: versão ${i.nova}.'
+            : 'Você já está na versão mais nova.';
+      });
+    } catch (e) {
+      if (mounted) setState(() => _msg = 'Não consegui verificar agora. Confira a internet e tente de novo.');
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  Future<void> _atualizar() async {
+    final i = _info;
+    if (i == null) return;
+    setState(() {
+      _ocupado = true;
+      _progresso = 0;
+      _msg = 'Baixando a atualização...';
+    });
+    try {
+      await Atualizador.atualizar(i, (p) {
+        if (mounted) setState(() => _progresso = p);
+      });
+      if (mounted) {
+        setState(() => _msg = 'Pronto. Siga a tela de instalação do aparelho.');
+      }
+    } catch (e) {
+      if (mounted) setState(() => _msg = 'Não deu para atualizar: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _ocupado = false;
+          _progresso = null;
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -83,9 +148,58 @@ class _ConfigPageState extends State<ConfigPage> {
           ),
         ),
         const SizedBox(height: 16),
+        Painel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Atualizações',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _versao,
+                style: const TextStyle(color: FotonsCores.textoMudo, fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  OutlinedButton(
+                    onPressed: _ocupado ? null : _verificar,
+                    child: const Text('Verificar atualizações'),
+                  ),
+                  if (_info != null && _info!.temNova && Atualizador.instalaSozinho)
+                    FilledButton(
+                      onPressed: _ocupado ? null : _atualizar,
+                      child: const Text('Atualizar aplicativo'),
+                    ),
+                ],
+              ),
+              if (_progresso != null) ...[
+                const SizedBox(height: 12),
+                LinearProgressIndicator(value: _progresso),
+              ],
+              if (_msg.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(_msg, style: const TextStyle(height: 1.4)),
+              ],
+              if (_info != null && _info!.temNova && !Atualizador.instalaSozinho)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'No iPhone e iPad a instalação da nova versão é feita pela Apple.',
+                    style: TextStyle(color: FotonsCores.textoMudo, fontSize: 12),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
         const Painel(
           child: Text(
-            'Fótons App · base 0.1.0\n'
+            'Fótons App\n'
             'Um código só para Android, iOS, iPad, tablets, Windows e Mac.',
             style: TextStyle(color: FotonsCores.textoMudo, height: 1.5),
           ),
