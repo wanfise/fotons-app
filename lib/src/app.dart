@@ -4,6 +4,7 @@ import 'pages/aparelho_page.dart';
 import 'pages/animacao_page.dart';
 import 'pages/config_page.dart';
 import 'pages/diagnostico_page.dart';
+import 'pages/plataforma_page.dart';
 import 'theme.dart';
 
 class FotonsApp extends StatelessWidget {
@@ -39,6 +40,7 @@ class _CascaState extends State<Casca> {
   int _indice = 0;
 
   static const _abas = <_Aba>[
+    _Aba('Plataforma', Icons.dashboard_outlined),
     _Aba('Diagnóstico', Icons.monitor_heart_outlined),
     _Aba('Aparelho', Icons.devices_outlined),
     _Aba('Animação', Icons.auto_awesome_outlined),
@@ -48,10 +50,12 @@ class _CascaState extends State<Casca> {
   Widget _pagina(int i) {
     switch (i) {
       case 0:
-        return const DiagnosticoPage();
+        return const PlataformaPage();
       case 1:
-        return const AparelhoPage();
+        return const DiagnosticoPage();
       case 2:
+        return const AparelhoPage();
+      case 3:
         return const AnimacaoPage();
       default:
         return const ConfigPage();
