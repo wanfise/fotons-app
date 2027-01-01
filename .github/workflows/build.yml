@@ -5,6 +5,13 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
+env:
+  VERSAO: 1.0.${{ github.run_number }}
+  NUMERO: ${{ github.run_number }}
+
 jobs:
   android:
     name: Android (APK)
@@ -22,7 +29,7 @@ jobs:
       - run: flutter create --project-name fotons_app --org br.com.fotonsstudios --platforms=android .
       - name: Permissão de internet e nome do app
         run: |
-          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <application#' android/app/src/main/AndroidManifest.xml
           sed -i 's#android:label="[^"]*"#android:label="Fótons"#' android/app/src/main/AndroidManifest.xml
           rm -rf test
       - name: Ícone da Fótons
@@ -30,12 +37,18 @@ jobs:
         run: |
           curl -fsSL -o icon.png https://fotonsstudios.com.br/fotons-studios-platform/public/assets/img/pwa/icon-512.png
           for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do n=${d%%:*}; s=${d##*:}; convert icon.png -resize ${s}x${s} android/app/src/main/res/mipmap-$n/ic_launcher.png; done
+      - name: Chave de assinatura fixa (para o app poder atualizar por cima)
+        env:
+          CHAVE: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$CHAVE" ]; then mkdir -p ~/.android && echo "$CHAVE" | base64 -d > ~/.android/debug.keystore && echo "chave fixa em uso"; else echo "sem chave fixa: assinatura temporaria"; fi
       - run: flutter pub get
-      - run: flutter build apk --release
+      - run: flutter build apk --release --build-name=$VERSAO --build-number=$NUMERO
+      - run: cp build/app/outputs/flutter-apk/app-release.apk fotons-android.apk
       - uses: actions/upload-artifact@v4
         with:
           name: fotons-android-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: fotons-android.apk
 
   windows:
     name: Windows
@@ -55,7 +68,7 @@ jobs:
           curl -fsSL -o icon.png https://fotonsstudios.com.br/fotons-studios-platform/public/assets/img/pwa/icon-512.png
           magick icon.png -define icon:auto-resize=256,128,64,48,32,16 windows/runner/resources/app_icon.ico || convert icon.png -define icon:auto-resize=256,128,64,48,32,16 windows/runner/resources/app_icon.ico
       - run: flutter pub get
-      - run: flutter build windows --release
+      - run: flutter build windows --release --build-name=${{ env.VERSAO }} --build-number=${{ env.NUMERO }}
         env:
           CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
       - run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath fotons-windows.zip
@@ -79,6 +92,7 @@ jobs:
           rm -rf test
           for f in macos/Runner/DebugProfile.entitlements macos/Runner/Release.entitlements; do
             /usr/libexec/PlistBuddy -c "Add :com.apple.security.network.client bool true" "$f" || true
+            /usr/libexec/PlistBuddy -c "Set :com.apple.security.app-sandbox false" "$f" || true
           done
       - name: Ícone da Fótons
         continue-on-error: true
@@ -86,7 +100,7 @@ jobs:
           curl -fsSL -o icon.png https://fotonsstudios.com.br/fotons-studios-platform/public/assets/img/pwa/icon-512.png
           for f in macos/Runner/Assets.xcassets/AppIcon.appiconset/*.png; do w=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}'); sips -z $w $w icon.png --out "$f" > /dev/null; done
       - run: flutter pub get
-      - run: flutter build macos --release
+      - run: flutter build macos --release --build-name=$VERSAO --build-number=$NUMERO
       - run: ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/fotons_app.app fotons-mac.zip
       - uses: actions/upload-artifact@v4
         with:
@@ -113,7 +127,7 @@ jobs:
           curl -fsSL -o icon.png https://fotonsstudios.com.br/fotons-studios-platform/public/assets/img/pwa/icon-512.png
           for f in ios/Runner/Assets.xcassets/AppIcon.appiconset/*.png; do w=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}'); sips -z $w $w icon.png --out "$f" > /dev/null; done
       - run: flutter pub get
-      - run: flutter build ios --release --no-codesign
+      - run: flutter build ios --release --no-codesign --build-name=$VERSAO --build-number=$NUMERO
       - name: Empacotar .ipa sem assinatura
         run: |
           mkdir Payload
@@ -123,3 +137,21 @@ jobs:
         with:
           name: fotons-ios-ipad
           path: fotons-ios-sem-assinatura.ipa
+
+  versao:
+    name: Publicar a versão para o botão de atualizar
+    needs: [android, windows, macos, ios]
+    if: ${{ always() && (needs.android.result == 'success' || needs.windows.result == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: arquivos
+      - name: Criar a versão
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          find arquivos -type f | sort
+          gh release create "v$VERSAO" --repo "${{ github.repository }}" --title "Fótons $VERSAO" --notes "Versão $VERSAO do app Fótons." --latest $(find arquivos -type f)
