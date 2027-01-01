@@ -1,3 +1,6 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -21,10 +24,19 @@ class _ConfigPageState extends State<ConfigPage> {
   bool _ocupado = false;
   double? _progresso;
   String _msg = '';
+  String? _pasta;
+
+  bool get _computador =>
+      !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
 
   @override
   void initState() {
     super.initState();
+    if (_computador) {
+      AppConfig.pastaSalva().then((p) {
+        if (mounted) setState(() => _pasta = p);
+      });
+    }
     PackageInfo.fromPlatform().then((p) {
       if (mounted) setState(() => _versao = 'Versão ${p.version} (build ${p.buildNumber})');
     }).catchError((_) {});
@@ -147,6 +159,33 @@ class _ConfigPageState extends State<ConfigPage> {
             ],
           ),
         ),
+        if (_computador) ...[
+          const SizedBox(height: 16),
+          Painel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Pasta dos downloads',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _pasta ?? 'Nenhuma pasta escolhida. O app pergunta na hora de salvar o primeiro arquivo.',
+                  style: const TextStyle(color: FotonsCores.textoMudo, fontSize: 12),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: () async {
+                    final n = await AppConfig.pastaDownloads(trocar: true);
+                    if (mounted && n != null) setState(() => _pasta = n);
+                  },
+                  child: Text(_pasta == null ? 'Escolher pasta' : 'Trocar pasta'),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         Painel(
           child: Column(
