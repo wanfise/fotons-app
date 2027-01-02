@@ -4,6 +4,7 @@ import '../pages/plataforma_page.dart';
 import '../theme.dart';
 import 'api.dart';
 import 'cliente_shell.dart';
+import 'tema_cliente.dart';
 
 /// Primeira tela do app: se a pessoa ja entrou como cliente, abre o Inicio nativo;
 /// senao mostra o login. A equipe continua entrando pela plataforma (navegador interno).
@@ -25,16 +26,25 @@ class _EntradaPageState extends State<EntradaPage> {
 
   Future<void> _ver() async {
     final t = await ApiCliente.token();
+    ClienteSessao.logado.value = t != null;
     if (mounted) setState(() => _logado = t != null);
   }
 
   @override
   Widget build(BuildContext context) {
     if (_logado == null) return const SizedBox.shrink();
-    if (_logado!) {
-      return ClienteShell(onSair: () => setState(() => _logado = false));
-    }
-    return _LoginPage(onEntrou: () => setState(() => _logado = true));
+    return Theme(
+      data: temaCliente(Theme.of(context)),
+      child: _logado!
+          ? ClienteShell(onSair: () {
+              ClienteSessao.logado.value = false;
+              setState(() => _logado = false);
+            })
+          : _LoginPage(onEntrou: () {
+              ClienteSessao.logado.value = true;
+              setState(() => _logado = true);
+            }),
+    );
   }
 }
 
