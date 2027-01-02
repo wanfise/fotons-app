@@ -6,7 +6,7 @@ import 'pages/aparelho_page.dart';
 import 'pages/animacao_page.dart';
 import 'pages/config_page.dart';
 import 'pages/diagnostico_page.dart';
-import 'pages/plataforma_page.dart';
+import 'cliente/entrada_page.dart';
 import 'config.dart';
 import 'theme.dart';
 import 'update.dart';
@@ -115,7 +115,7 @@ class _CascaState extends State<Casca> {
   Widget _pagina(int i) {
     switch (i) {
       case 0:
-        return const PlataformaPage();
+        return const EntradaPage();
       case 1:
         return const DiagnosticoPage();
       case 2:
