@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import '../pages/plataforma_page.dart';
 import '../theme.dart';
 import 'api.dart';
+import 'videos_page.dart';
 
 /// Inicio do cliente (nativo): o que espera aprovacao, projetos, proximo compromisso e plano.
 class InicioPage extends StatefulWidget {
-  const InicioPage({super.key, required this.onSair});
+  const InicioPage({super.key, required this.onSair, required this.aoAbrir});
 
   final VoidCallback onSair;
+  final void Function(int) aoAbrir;
 
   @override
   State<InicioPage> createState() => _InicioPageState();
@@ -167,7 +169,14 @@ class _InicioPageState extends State<InicioPage> {
                                   ),
                                 ),
                                 TextButton(
-                                  onPressed: _abrirPlataforma,
+                                  onPressed: () {
+                                    if (p.eVideo) {
+                                      Navigator.of(context).push(MaterialPageRoute<void>(
+                                          builder: (_) => VideoDetalhePage(id: p.id, aoSair: widget.onSair)));
+                                    } else {
+                                      widget.aoAbrir(2);
+                                    }
+                                  },
                                   child: Text(p.eVideo ? 'Assistir' : 'Ler'),
                                 ),
                               ],
