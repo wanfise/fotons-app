@@ -91,6 +91,19 @@ class BordaEspectro extends StatelessWidget {
   }
 }
 
+/// Cartao de destaque (mesma assinatura do Painel) com contorno em espectro.
+class PainelEspectro extends StatelessWidget {
+  const PainelEspectro({super.key, required this.child, this.padding});
+
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return BordaEspectro(child: Padding(padding: padding ?? const EdgeInsets.all(16), child: child));
+  }
+}
+
 /// Marca no topo do menu lateral do computador.
 class MarcaMenu extends StatelessWidget {
   const MarcaMenu({super.key});
