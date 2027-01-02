@@ -4,6 +4,9 @@ import '../pages/plataforma_page.dart';
 import '../theme.dart';
 import 'api.dart';
 import 'cliente_shell.dart';
+import '../admin/api_super.dart';
+import '../admin/super_entrada_page.dart';
+import '../admin/super_shell.dart';
 import 'tema_cliente.dart';
 
 /// Primeira tela do app: se a pessoa ja entrou como cliente, abre o Inicio nativo;
@@ -17,6 +20,7 @@ class EntradaPage extends StatefulWidget {
 
 class _EntradaPageState extends State<EntradaPage> {
   bool? _logado;
+  bool _super = false;
 
   @override
   void initState() {
@@ -26,8 +30,14 @@ class _EntradaPageState extends State<EntradaPage> {
 
   Future<void> _ver() async {
     final t = await ApiCliente.token();
-    ClienteSessao.logado.value = t != null;
-    if (mounted) setState(() => _logado = t != null);
+    final s = await ApiSuper.token();
+    ClienteSessao.logado.value = t != null || s != null;
+    if (mounted) {
+      setState(() {
+        _super = s != null;
+        _logado = t != null;
+      });
+    }
   }
 
   @override
@@ -35,12 +45,23 @@ class _EntradaPageState extends State<EntradaPage> {
     if (_logado == null) return const SizedBox.shrink();
     return Theme(
       data: temaCliente(Theme.of(context)),
-      child: _logado!
+      child: _super
+          ? SuperShell(onSair: () {
+              ClienteSessao.logado.value = false;
+              setState(() {
+                _super = false;
+                _logado = false;
+              });
+            })
+          : _logado!
           ? ClienteShell(onSair: () {
               ClienteSessao.logado.value = false;
               setState(() => _logado = false);
             })
-          : _LoginPage(onEntrou: () {
+          : _LoginPage(onSuper: () {
+              ClienteSessao.logado.value = true;
+              setState(() => _super = true);
+            }, onEntrou: () {
               ClienteSessao.logado.value = true;
               setState(() => _logado = true);
             }),
@@ -49,9 +70,10 @@ class _EntradaPageState extends State<EntradaPage> {
 }
 
 class _LoginPage extends StatefulWidget {
-  const _LoginPage({required this.onEntrou});
+  const _LoginPage({required this.onEntrou, required this.onSuper});
 
   final VoidCallback onEntrou;
+  final VoidCallback onSuper;
 
   @override
   State<_LoginPage> createState() => _LoginPageState();
@@ -163,6 +185,20 @@ class _LoginPageState extends State<_LoginPage> {
                   ),
                 ),
                 child: const Text('Entrar como equipe'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (ctx) => Theme(
+                      data: temaCliente(Theme.of(ctx)),
+                      child: SuperEntradaPage(onEntrou: () {
+                        Navigator.of(ctx).pop();
+                        widget.onSuper();
+                      }),
+                    ),
+                  ),
+                ),
+                child: const Text('Sou super admin', style: TextStyle(fontSize: 12)),
               ),
             ],
           ),
