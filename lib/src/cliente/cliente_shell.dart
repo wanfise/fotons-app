@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
 import 'inicio_page.dart';
+import 'tema_cliente.dart';
 import 'videos_page.dart';
 
 /// Abas do cliente: Inicio, Videos e Aprovacoes. Cada aba so carrega quando aberta.
@@ -50,9 +52,12 @@ class _ClienteShellState extends State<ClienteShell> {
         NavigationRail(
           selectedIndex: _i,
           onDestinationSelected: (x) => setState(() => _ir(x)),
-          labelType: NavigationRailLabelType.all,
+          extended: true,
+          minExtendedWidth: 210,
+          leading: const MarcaMenu(),
           destinations: [for (final t in itens) NavigationRailDestination(icon: Icon(t.$1), label: Text(t.$2))],
         ),
+        const VerticalDivider(width: 1, color: FotonsCores.borda),
         Expanded(child: corpo),
       ]);
     }
