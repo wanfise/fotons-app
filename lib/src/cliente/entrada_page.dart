@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../pages/plataforma_page.dart';
 import '../theme.dart';
 import 'api.dart';
-import 'inicio_page.dart';
+import 'cliente_shell.dart';
 
 /// Primeira tela do app: se a pessoa ja entrou como cliente, abre o Inicio nativo;
 /// senao mostra o login. A equipe continua entrando pela plataforma (navegador interno).
@@ -32,7 +32,7 @@ class _EntradaPageState extends State<EntradaPage> {
   Widget build(BuildContext context) {
     if (_logado == null) return const SizedBox.shrink();
     if (_logado!) {
-      return InicioPage(onSair: () => setState(() => _logado = false));
+      return ClienteShell(onSair: () => setState(() => _logado = false));
     }
     return _LoginPage(onEntrou: () => setState(() => _logado = true));
   }
