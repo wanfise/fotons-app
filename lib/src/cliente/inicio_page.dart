@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../pages/plataforma_page.dart';
 import '../theme.dart';
 import 'api.dart';
+import 'tema_cliente.dart';
 import 'videos_page.dart';
 
 /// Inicio do cliente (nativo): o que espera aprovacao, projetos, proximo compromisso e plano.
@@ -147,7 +148,7 @@ class _InicioPageState extends State<InicioPage> {
                       for (final p in d.pendentes)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 10),
-                          child: Painel(
+                          child: PainelEspectro(
                             child: Row(
                               children: [
                                 Icon(p.eVideo ? Icons.play_circle_outline : Icons.description_outlined,
