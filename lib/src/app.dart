@@ -7,6 +7,7 @@ import 'pages/animacao_page.dart';
 import 'pages/config_page.dart';
 import 'pages/diagnostico_page.dart';
 import 'cliente/entrada_page.dart';
+import 'cliente/tema_cliente.dart';
 import 'config.dart';
 import 'theme.dart';
 import 'update.dart';
@@ -43,6 +44,7 @@ class Casca extends StatefulWidget {
 class _CascaState extends State<Casca> {
   int _indice = 0;
   Timer? _timerAtualizar;
+  final _chaveCorpo = GlobalKey();
 
   @override
   void initState() {
@@ -129,24 +131,38 @@ class _CascaState extends State<Casca> {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: ClienteSessao.logado,
+      builder: (context, logado, _) => _montar(context, logado),
+    );
+  }
+
+  Widget _montar(BuildContext context, bool logado) {
+    final idx = logado ? 0 : _indice;
     final largura = MediaQuery.of(context).size.width;
     final largo = largura >= 800;
     // Leve: so a aba Plataforma fica sempre viva (para nao perder o login e a
     // rolagem). As outras so sao criadas quando abertas e liberadas ao sair.
     final corpo = Stack(
+      key: _chaveCorpo,
       children: [
         for (var i = 0; i < _abas.length; i++)
           Offstage(
-            offstage: i != _indice,
+            offstage: i != idx,
             child: TickerMode(
-              enabled: i == _indice,
-              child: (i == 0 || i == _indice)
+              enabled: i == idx,
+              child: (i == 0 || i == idx)
                   ? _pagina(i)
                   : const SizedBox.shrink(),
             ),
           ),
       ],
     );
+
+    if (logado) {
+      // Cliente logado: so o menu do cliente (Inicio, Videos, Aprovacoes), sem as abas tecnicas.
+      return Scaffold(body: SafeArea(child: corpo));
+    }
 
     if (largo) {
       return Scaffold(
