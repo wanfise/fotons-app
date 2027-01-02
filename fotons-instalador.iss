@@ -38,4 +38,4 @@ Name: "{commonprograms}\Fotons Studios"; Filename: "{app}\fotons_app.exe"
 Name: "{commondesktop}\Fotons Studios"; Filename: "{app}\fotons_app.exe"
 
 [Run]
-Filename: "{app}\fotons_app.exe"; Description: "Abrir o Fotons"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\fotons_app.exe"; Description: "Abrir o Fotons"; Flags: nowait postinstall skipifsilent runasoriginaluser
